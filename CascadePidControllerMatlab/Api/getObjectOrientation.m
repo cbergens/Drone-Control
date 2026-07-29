@@ -1,7 +1,7 @@
 function [returnCode, obj_ori] = getObjectOrientation(sim, obj)
-    %GETOBJECTPOSITION Summary of this function goes here
-    %   Detailed explanation goes here
-    
+    % getObjectOrientation  XYZ Euler angles [roll pitch yaw] of obj (rad).
+    % returnCode 1 = ok, 0 = read failed.
+
     obj_ori=nan(1,3);
     try
         obj_ori = sim.getObjectOrientation(obj);

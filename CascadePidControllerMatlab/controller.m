@@ -1,6 +1,10 @@
-%% CURRENTLY RESOLVING ISSUE WITH ROTOR MOMENTS OF INTERTIA AND STEINER SHIFT TERMS
+%% XYZ Cascade PID Controller — CoppeliaSim quadrotor
+% Outer loop: position error -> desired tilt (via a/g small-angle mapping).
+% Inner loop: rotation-matrix attitude error -> body-rate setpoint -> torque.
+% Yaw tracks a ramped heading setpoint through that same loop, rate-damped.
+% All tuning lives in Cfg; test conditions in TstCfg.
 
-%% Workspace Setup
+%% Workspace setup
 clc
 clear all
 close all
@@ -8,122 +12,81 @@ addpath("Api");
 addpath("Functions");
 addpath("Classes");
 
-%% Initialize Communication with CoppeliaSim
+%% Connect to CoppeliaSim
 [retStatus, sim, clientID] = initializeComm();
 
-%% Reload scene from disk — guarantees clean initial state every run
+% Reload the scene so every run starts from an identical clean state.
 scenePath = sim.getStringParam(sim.stringparam_scene_path_and_name);
 sim.loadScene(scenePath);
 pause(0.5);
 
-%% Enable Stepping Mode
+% Stepping mode + real-time pacing (factor = 1): MATLAB drives each sim tick.
 sim.setStepping(true);
-
-%% Start Simulation
 sim.startSimulation();
 
 %% Main
 if (retStatus == 0)
 
-    % Reference the 'Quadricopter' object in CoppeliaSim as 'quad' in MATLAB
+    % Object handles
     [returnCode, quad]    = getObjectReference(sim, clientID, 'Quadricopter');
     [returnCode, quadPos] = getObjectPosition(sim, clientID, quad, 1);
     [returnCode, quadOri] = getObjectOrientation(sim, quad);
     [returnCode, quadVel] = getObjectVelocity(sim, quad);
 
-    % Store a handle for each rotor
-    rotorHandle = {};
+    rotorHandle = cell(1, 4);
     for i = 1:4
         rotorHandle{i} = sim.getScriptHandle(['/Quadricopter/Quadricopter_propeller_respondable', num2str(i)]);
     end
 
-    % Get L for texting
-    quadH = sim.getObject('/Quadricopter');
-    for i = 1:4
-        rotorH = sim.getObject(['/Quadricopter/Quadricopter_propeller_respondable', num2str(i)]);
-        p = cellfun(@double, sim.getObjectPosition(rotorH, quadH));   % body-frame [x y z]
-        fprintf('Rotor %d:  x=% .4f  y=% .4f  r=%.4f\n', i, p(1), p(2), hypot(p(1),p(2)));
-    end
+    %% Load configuration into locals
+    % Copied from Cfg once, before the loop, to avoid per-iteration property
+    % lookups. To change any value, edit Cfg.m / TstCfg.m — never here.
 
-    %% Load configuration into locals (copied from Cfg once, before the loop)
-    %  Reading Cfg.* here rather than inside the loop avoids per-iteration
-    %  property-lookup overhead. To change a value, edit Cfg.m — not here.
-
-    % Environment / physical constants
-    m   = Cfg.m;
-    g   = Cfg.g;
-    kF  = Cfg.kF;
-    iX  = Cfg.iX;
-    iY  = Cfg.iY;
-    iZ  = Cfg.iZ;
-    kT  = Cfg.kT;
+    % Physical constants + mixer
+    m     = Cfg.m;
+    g     = Cfg.g;
+    iX    = Cfg.iX;
+    iY    = Cfg.iY;
+    iZ    = Cfg.iZ;
     mixer = Cfg.mixer;
-    % Simulation parameters
+
+    % Simulation
     trialSteps = Cfg.trialSteps;
     delta      = Cfg.delta;
 
-    %% Simulation Parameters (runtime state)
-    w = ones(4, 1);
-    testDisturbance = true;
-    
-    stabilityDwellSteps = TstCfg.stabilityDwellSteps;
-    stabilityBand = TstCfg.stabilityBand;
-    stabilityVelThresh = TstCfg.stabilityVelThresh;
-    disturbanceSteps = TstCfg.disturbanceSteps;
-    disturbanceForceXYZ = TstCfg.disturbanceForceXYZ;
-    disturbanceTorqueABG = TstCfg.disturbanceTorqueABG;
-
-    %% Setpoints (m, m/s, rad/s)
+    % Setpoints
     posX_Desired = Cfg.posX_Desired;
     posY_Desired = Cfg.posY_Desired;
     posZ_Desired = Cfg.posZ_Desired;
-
-    % Desired steady-state velocity (position loop derivative setpoints)
     velX_Desired = Cfg.velX_Desired;
     velY_Desired = Cfg.velY_Desired;
     velZ_Desired = Cfg.velZ_Desired;
+    yaw_Desired  = Cfg.yaw_Desired;
 
-    % Desired attitude rates
-    yaw_Desired = Cfg.yaw_Desired;
-    yaw_D_Desired = Cfg.yaw_D_Desired;   % yaw RATE control — hold heading steady
-    pitch_D_Desired = Cfg.pitch_D_Desired;
-    roll_D_Desired  = Cfg.roll_D_Desired;
+    % Reference shaping (ramp rates)
+    posRefRate = Cfg.posRefRate;
+    yawSlew    = Cfg.yawSlew;
 
-    % Maximum wind resistance angles
-    maxWindAngleX = Cfg.maxWindAngleX;
-    maxWindAngleY = Cfg.maxWindAngleY;
+    % Outer-loop position gains + integral clamps
+    posX_P_Gain = Cfg.posX_P_Gain;  posX_I_Gain = Cfg.posX_I_Gain;  posX_D_Gain = Cfg.posX_D_Gain;
+    posY_P_Gain = Cfg.posY_P_Gain;  posY_I_Gain = Cfg.posY_I_Gain;  posY_D_Gain = Cfg.posY_D_Gain;
+    posZ_P_Gain = Cfg.posZ_P_Gain;  posZ_I_Gain = Cfg.posZ_I_Gain;  posZ_D_Gain = Cfg.posZ_D_Gain;
+    clampX = Cfg.clampX;  clampY = Cfg.clampY;  clampZ = Cfg.clampZ;
 
-    %% Controller Gains (from Cfg)
+    % Inner-loop attitude gains
+    K_att   = Cfg.K_att;
+    K_att_D = Cfg.K_att_D;
 
-    % X position PID — outer loop: position error -> desired pitch angle
-    posX_P_Gain = Cfg.posX_P_Gain;
-    posX_I_Gain = Cfg.posX_I_Gain;
-    posX_D_Gain = Cfg.posX_D_Gain;
+    % Test conditions
+    testDisturbance      = TstCfg.testDisturbance;
+    disturbanceSteps     = TstCfg.disturbanceSteps;
+    disturbanceForceXYZ  = TstCfg.disturbanceForceXYZ;
+    disturbanceTorqueABG = TstCfg.disturbanceTorqueABG;
+    stabilityBand        = TstCfg.stabilityBand;
+    stabilityDwellSteps  = TstCfg.stabilityDwellSteps;
+    stabilityVelThresh   = TstCfg.stabilityVelThresh;
 
-    % Y position PID — outer loop: position error -> desired roll angle
-    posY_P_Gain = Cfg.posY_P_Gain;
-    posY_I_Gain = Cfg.posY_I_Gain;
-    posY_D_Gain = Cfg.posY_D_Gain;
-
-    % Z position PID — altitude hold with gravity feedforward
-    posZ_P_Gain = Cfg.posZ_P_Gain;
-    posZ_I_Gain = Cfg.posZ_I_Gain;
-    posZ_D_Gain = Cfg.posZ_D_Gain;
-
-    % Attitude PD — inner loop: angle error + angular rate damping -> control torque
-    attAngle_P_Gain = Cfg.attAngle_P_Gain;
-    attAngle_D_Gain = Cfg.attAngle_D_Gain;
-
-    % Yaw rate control — regulate yaw rate to zero (heading-hold via rate damping)
-    yaw_P_Gain = Cfg.yaw_P_Gain;
-    yaw_D_Gain = Cfg.yaw_D_Gain;
-    
-    % Integral clamps — derived in Cfg as maxWindAngle / I_Gain
-    clampX = Cfg.clampX;   % = 15
-    clampY = Cfg.clampY;   % = 15
-    clampZ = Cfg.clampZ;
-
-    %% Preallocate logged arrays
+    %% Preallocate logs
     roll           = zeros(1, trialSteps);
     pitch          = zeros(1, trialSteps);
     yaw            = zeros(1, trialSteps);
@@ -133,7 +96,6 @@ if (retStatus == 0)
     posX_Integral  = zeros(1, trialSteps);
     posY_Integral  = zeros(1, trialSteps);
     posZ_Integral  = zeros(1, trialSteps);
-    yaw_Integral   = zeros(1, trialSteps);
     accelX_Desired = zeros(1, trialSteps);
     accelY_Desired = zeros(1, trialSteps);
     pitch_Desired  = zeros(1, trialSteps);
@@ -142,44 +104,65 @@ if (retStatus == 0)
     tau_Y_Log      = zeros(1, trialSteps);
     uZ_Log         = zeros(1, trialSteps);
     wSq_Min_Log    = zeros(1, trialSteps);
+    e_att_Log      = zeros(3, trialSteps);
+    wWorld_Log     = zeros(3, trialSteps);
 
-    %% Control Loop
+    %% Pre-loop state
+    w = ones(4, 1);                 % rotor speeds (rad/s)
+    quadRot_prev = eye(3);          % previous body rotation, for finite-diff body rate
 
+    % First-order low-pass on the gyro-derived body rate. alpha from the sample
+    % rate and cutoff so the filter tracks the intended bandwidth at any delta.
+    bodyRateFilt = zeros(3, 1);
+    alphaFilt = 1 - exp(-2*pi*Cfg.frequencyCutoff*delta);
+
+    %% Control loop
     for step = 1:trialSteps
-        
-        % Disturb the drone for 100ms
-        if (testDisturbance) && (disturbanceSteps(1) < step) && (step < disturbanceSteps(2)) 
+
+        % Inject the test disturbance over its window
+        if testDisturbance && (disturbanceSteps(1) < step) && (step < disturbanceSteps(2))
             sim.addForceAndTorque(quad, disturbanceForceXYZ, disturbanceTorqueABG);
         end
-       
-        % Read state from simulator
+
+        % Read state
+        [returnCode, quadRot]        = getObjectMatrix(sim, quad);
         [returnCode, quadVel]        = getObjectVelocity(sim, quad);
         [returnCode, quadPos]        = getObjectPosition(sim, clientID, quad, 1);
         [returnCode, quadOri]        = getObjectOrientation(sim, quad);
         [returnCode, quadAngularVel] = getObjectAngularVelocity(sim, quad);
 
-        % Attitude state — external reference frame
-        % sim.getObjectOrientation returns XYZ Euler [alpha, beta, gamma]:
-        %   index 1 = alpha = rotation around X = roll
-        %   index 2 = beta  = rotation around Y = pitch
-        %   index 3 = gamma = rotation around Z = yaw
-        % NOTE: THESE INDICES CAN CHANGE FROM SIM TO SIM — verify against your scene.
+        % Euler attitude from the sim's XYZ convention:
+        %   1 = alpha = rotation about X = roll
+        %   2 = beta  = rotation about Y = pitch
+        %   3 = gamma = rotation about Z = yaw
+        % These indices are scene-dependent — verify against your own scene.
         roll(step)  = quadOri(1, 1);
         pitch(step) = quadOri(1, 2);
         yaw(step)   = quadOri(1, 3);
 
-        roll_D  = quadAngularVel(1, 1);
-        pitch_D = quadAngularVel(1, 2);
-        yaw_D   = quadAngularVel(1, 3);
+        % Body angular rate from the incremental rotation dR = R_prev' * R,
+        % read off its skew part. Gyro-native, so it feeds the inner loop
+        % directly without a world->body transform.
+        if step == 1
+            quadRot_prev = quadRot;
+        end
+        dR = quadRot_prev.' * quadRot;
+        bodyAngularVels = [dR(3,2)-dR(2,3); dR(1,3)-dR(3,1); dR(2,1)-dR(1,2)] / (2*delta);
+        quadRot_prev = quadRot;
 
-        % Position state (logged for plots)
+        bodyRateFilt = bodyRateFilt + alphaFilt * (bodyAngularVels - bodyRateFilt);
+
+        % Position state
         posX_Log(step) = quadPos(1, 1);
         posY_Log(step) = quadPos(1, 2);
         posZ_Log(step) = quadPos(1, 3);
 
-        % Position errors
-        posX_Error = posX_Desired - quadPos(1, 1);
-        posY_Error = posY_Desired - quadPos(1, 2);
+        % Position errors — X/Y setpoints ramp so the outer loop chases a
+        % reachable target rather than a t=0 step. Z steps directly.
+        posX_Ref = min(posX_Desired, posRefRate * step * delta);
+        posY_Ref = min(posY_Desired, posRefRate * step * delta);
+        posX_Error = posX_Ref - quadPos(1, 1);
+        posY_Error = posY_Ref - quadPos(1, 2);
         posZ_Error = posZ_Desired - quadPos(1, 3);
 
         % Velocity (derivative) errors
@@ -187,11 +170,12 @@ if (retStatus == 0)
         posY_D_Error = velY_Desired - quadVel(1, 2);
         posZ_D_Error = velZ_Desired - quadVel(1, 3);
 
-        % Yaw rate error — drive yaw rate to the setpoint (0)
-        yaw_D_Error = yaw_D_Desired - yaw_D;
-        yaw_Error = atan2(sin(yaw_Desired - yaw(step)), cos(yaw_Desired - yaw(step)));
+        % Ramped yaw reference
+        yaw_Ref = min(yaw_Desired, yawSlew * step * delta);
 
-        % Integral errors — Riemann sum with dt == delta, clamped to prevent windup
+        % Integral errors — Riemann sum (dt = delta). The clamp below bounds
+        % windup: X/Y accumulation can't demand more than maxWindAngle of tilt,
+        % and Z can't over-charge during takeoff.
         if (step == 1)
             posX_Integral(step) = posX_Error * delta;
             posY_Integral(step) = posY_Error * delta;
@@ -206,14 +190,15 @@ if (retStatus == 0)
         posY_Integral(step) = max(-clampY, min(clampY, posY_Integral(step)));
         posZ_Integral(step) = max(-clampZ, min(clampZ, posZ_Integral(step)));
 
-        % Z controller — PID + gravity feedforward
+        % Z control — PID + gravity feedforward, scaled by tilt so vertical
+        % thrust holds as the drone leans.
         uZ = posZ_P_Gain * posZ_Error + ...
              posZ_I_Gain * posZ_Integral(step) + ...
              posZ_D_Gain * posZ_D_Error + ...
              (m * g) / (cos(roll(step)) * cos(pitch(step)));
 
-        % Outer loop — position error -> desired acceleration -> desired tilt angle
-        % Physics: tan(theta) = a/g -> theta = atan(a/g)
+        % Outer loop — position error -> desired acceleration -> desired tilt.
+        % Small-angle: tan(theta) = a/g -> theta = atan(a/g).
         accelX_Desired(step) = posX_P_Gain * posX_Error + ...
                                posX_I_Gain * posX_Integral(step) + ...
                                posX_D_Gain * posX_D_Error;
@@ -225,43 +210,44 @@ if (retStatus == 0)
         pitch_Desired(step) =  atan2(accelX_Desired(step), g);
         roll_Desired(step)  = -atan2(accelY_Desired(step), g);
 
-        % Inner attitude loop — angle error + angular rate damping
-        pitch_Error   = pitch_Desired(step) - pitch(step);
-        roll_Error    = roll_Desired(step)  - roll(step);
-        pitch_D_Error = pitch_D_Desired     - pitch_D;
-        roll_D_Error  = roll_D_Desired      - roll_D;
+        % Desired rotation — build a body frame from the desired thrust
+        % direction and heading, avoiding Euler singularities.
+        thrust_Desired = [accelX_Desired(step); accelY_Desired(step); g];
+        thrust_Desired = thrust_Desired / norm(thrust_Desired);
 
-        roll_D2_Des = (roll_Error  * attAngle_P_Gain) + (roll_D_Error  * attAngle_D_Gain);
-        pitch_D2_Des = (pitch_Error * attAngle_P_Gain) + (pitch_D_Error * attAngle_D_Gain);
-        
-        tau_X = iX * roll_D2_Des;
-        tau_Y = iY * pitch_D2_Des;
+        desiredHeading = [cos(yaw_Ref); sin(yaw_Ref); 0];
+        bodyY_Desired = cross(thrust_Desired, desiredHeading);
+        bodyY_Desired = bodyY_Desired / norm(bodyY_Desired);
+        bodyX_Desired = cross(bodyY_Desired, thrust_Desired);
+        rot_Desired   = [bodyX_Desired, bodyY_Desired, thrust_Desired];
 
-        tau_X_Body = cos(yaw(step)) * tau_X + sin(yaw(step)) * tau_Y;
-        tau_Y_Body = -sin(yaw(step)) * tau_X + cos(yaw(step)) * tau_Y;
+        % Attitude error as the vee of the antisymmetric part (0.5 undoes the
+        % double-count of R'R_d - R_d'R).
+        attitudeError = 0.5 * (quadRot.' * rot_Desired - rot_Desired.' * quadRot);
+        attitudeErrorVect = [attitudeError(3,2); attitudeError(1,3); attitudeError(2,1)];
+        e_att_Log(:, step) = attitudeErrorVect;
 
-        % Yaw rate controller — desired yaw angular acceleration -> rotor wSq differential
-        yaw_D2_Des = (yaw_P_Gain * yaw_Error) + (yaw_D_Gain * yaw_D_Error);
-        tau_Z = iZ * yaw_D2_Des;
+        % Inner loop — attitude error -> body-rate setpoint -> torque
+        angVelDesired  = K_att .* attitudeErrorVect;
+        angVel_D_Error = angVelDesired - bodyRateFilt;
+        tau = [iX; iY; iZ] .* (K_att_D .* angVel_D_Error);
 
-        % Control allocation — maps ctrls -> individual rotor wSq
-        % ctrls order: [tau_X (roll); tau_Y (pitch); uZ (thrust); uWz (yaw)]
-
-        ctrls = [tau_X_Body; tau_Y_Body; uZ; tau_Z];
+        % Control allocation — [roll; pitch; thrust; yaw] -> rotor wSq
+        ctrls = [tau(1); tau(2); uZ; tau(3)];
         wSq = mixer * ctrls;
 
-        %% Log Data
-        tau_X_Log(step)   = tau_X;
-        tau_Y_Log(step)   = tau_Y;
-        uZ_Log(step)      = uZ;
-        wSq_Min_Log(step) = min(wSq);
+        % Logs
+        tau_X_Log(step)     = tau(1);
+        tau_Y_Log(step)     = tau(2);
+        uZ_Log(step)        = uZ;
+        wSq_Min_Log(step)   = min(wSq);
+        wWorld_Log(:, step) = quadAngularVel(:);   % world-frame rate, for post-run analysis
 
-        % Negative wSq is physically impossible (no reverse thrust) — clamp to 0
+        % Rotors can't reverse-thrust: clamp negative wSq before the sqrt.
         for i = 1:4
             w(i) = sqrt(max(0, wSq(i)));
         end
 
-        % Send rotor commands to CoppeliaSim
         for i = 1:4
             sim.setScriptSimulationParameter(rotorHandle{i}, 'particleVelocity', w(i));
         end
@@ -269,72 +255,28 @@ if (retStatus == 0)
         sim.step();
 
     end
-    
-    % Check if the drone has settled since disturbance
-        [timeSettled, stepSettled] = checkSettled(posX_Log, ...
-                                                  posX_Desired, ...
-                                                  disturbanceSteps(2), ...
-                                                  delta, ...
-                                                  stabilityBand, ...
-                                                  400, ...
-                                                  stabilityDwellSteps);
+
+    % Post-disturbance settling time on the X axis
+    [timeSettled, stepSettled] = checkSettled(posX_Log, posX_Desired, ...
+                                              disturbanceSteps(2), delta, ...
+                                              stabilityBand, stabilityVelThresh, ...
+                                              stabilityDwellSteps);
 
     %% Plots
     t = (1:trialSteps) * delta;
 
-    % Position tracking
-    figure(1); clf;
-    subplot(3,1,1);
-    plot(t, posX_Log, 'b', t, posX_Desired * ones(1,trialSteps), 'r--');
-    xline(stepSettled * delta, 'g--', sprintf('t_s = %.2f s', timeSettled));
-    yline(posX_Desired + stabilityBand, 'k:');
-    yline(posX_Desired - stabilityBand, 'k:');
-    yline(max(posX_Log), 'y--', sprintf('Maximum Displacement: %.2f', max(posX_Log)))
-    yline(min(posX_Log), 'y--', sprintf('Minimum Displacement: %.2f', min(posX_Log)))
-    ylabel('X (m)'); title('X Position'); legend('Actual','Setpoint'); grid on;
-    subplot(3,1,2);
-    plot(t, posY_Log, 'b', t, posY_Desired * ones(1,trialSteps), 'r--');
-    ylabel('Y (m)'); title('Y Position'); legend('Actual','Setpoint'); grid on;
-    subplot(3,1,3);
-    plot(t, posZ_Log, 'b', t, posZ_Desired * ones(1,trialSteps), 'r--');
-    xlabel('Time (s)'); ylabel('Z (m)'); title('Z Position'); legend('Actual','Setpoint'); grid on;
-    sgtitle('Position Tracking');
+    S.posX_Log = posX_Log;  S.posY_Log = posY_Log;  S.posZ_Log = posZ_Log;
+    S.posX_Desired = posX_Desired;  S.posY_Desired = posY_Desired;  S.posZ_Desired = posZ_Desired;
+    S.pitch = pitch;  S.roll = roll;  S.yaw = yaw;
+    S.pitch_Desired = pitch_Desired;  S.roll_Desired = roll_Desired;  S.yaw_Desired = yaw_Desired;
+    S.tau_X_Log = tau_X_Log;  S.tau_Y_Log = tau_Y_Log;  S.uZ_Log = uZ_Log;
+    S.accelX_Desired = accelX_Desired;  S.accelY_Desired = accelY_Desired;
+    S.posX_Integral = posX_Integral;  S.posY_Integral = posY_Integral;  S.posZ_Integral = posZ_Integral;
+    S.wSq_Min_Log = wSq_Min_Log;  S.e_att_Log = e_att_Log;
+    S.stabilityBand = stabilityBand;  S.delta = delta;
+    S.stepSettled = stepSettled;  S.timeSettled = timeSettled;
 
-    % Attitude
-    figure(2); clf;
-    subplot(3,1,1);
-    plot(t, pitch, 'b', t, pitch_Desired, 'r--');
-    ylabel('rad'); title('Pitch'); legend('Actual','Desired'); grid on;
-    subplot(3,1,2);
-    plot(t, roll, 'b', t, roll_Desired, 'r--');
-    ylabel('rad'); title('Roll'); legend('Actual','Desired'); grid on;
-    subplot(3,1,3);
-    plot(t, yaw, 'b', t, yaw_Desired * ones(1, trialSteps), 'r--');
-    xlabel('Time (s)'); ylabel('rad'); title('Yaw Angle (held steady by rate control)'); legend('Actual','Setpoint'); grid on;
-    sgtitle('Attitude');
-
-    % Control signals
-    figure(3); clf;
-    subplot(3,1,1);
-    plot(t, tau_X_Log, 'b'); ylabel('\tau_X (roll)'); title('\tau_X — roll torque'); grid on;
-    subplot(3,1,2);
-    plot(t, tau_Y_Log, 'b'); ylabel('\tau_Y (pitch)'); title('\tau_Y — pitch torque'); grid on;
-    subplot(3,1,3);
-    plot(t, uZ_Log, 'b'); xlabel('Time (s)'); ylabel('uZ'); title('uZ (thrust)'); grid on;
-    sgtitle('Control Signals');
-
-    % Outer loop diagnostics
-    figure(4); clf;
-    subplot(3,1,1);
-    plot(t, accelX_Desired, 'b', t, accelY_Desired, 'r');
-    ylabel('m/s^2'); title('Desired Accelerations'); legend('X','Y'); grid on;
-    subplot(3,1,2);
-    plot(t, posX_Integral, 'b', t, posY_Integral, 'r', t, posZ_Integral, 'g');
-    ylabel('m*s'); title('Position Integrals'); legend('X','Y','Z'); grid on;
-    subplot(3,1,3);
-    plot(t, wSq_Min_Log, 'b'); yline(0, 'r--');
-    xlabel('Time (s)'); ylabel('rad^2/s^2'); title('Min Rotor wSq (below 0 = clamped)'); grid on;
-    sgtitle('Outer Loop Diagnostics');
+    plotResults(t, S);
 
     uninitializeComm(sim, clientID);
 

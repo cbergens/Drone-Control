@@ -1,7 +1,7 @@
 function [returnCode, obj_Angularvel] = getObjectAngularVelocity(sim, obj)
-    %GETOBJECTPOSITION Summary of this function goes here
-    %   Detailed explanation goes here
-    
+    % getObjectAngularVelocity  World-frame angular velocity of obj (rad/s).
+    % returnCode 1 = ok, 0 = read failed.
+
     obj_Angularvel=nan(1,3);
     try
         [~,obj_Angularvel] = sim.getObjectVelocity(obj);

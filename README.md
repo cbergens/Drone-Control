@@ -1,19 +1,13 @@
-# Charles-Portfolio :smiley:
+# Charles' Portfolio
 
-## A public collection of some of my ongoing projects!
+A public collection of my ongoing engineering projects.
 
-### Matlab Projects :1234:
+## MATLAB
 
-#### Cascade PID Drone Controller
+### [Cascade PID Quadrotor Controller](CascadePidControllerMatlab/README.md)
 
-- Current Status: Light-Disturbance-Robust Steady-State achievable. Currently no yaw
-control, solely yaw-rate control with a target yaw of 0 degrees.
-
-- All copellia sim framework and sim environment development initially provided by
-Professor Tae Myung Huh, UC Santa Cruz, facilitating Z axis and yaw-rate proportional
- control.
-
-- I adapted and  built on this environment to begin building my own
- XYZ + yaw cascade PID controller.
-
-- I hope you like it!
+A cascaded PID flight controller for a quadrotor in CoppeliaSim: 3-D position
+tracking with heading hold and disturbance recovery. The writeup walks through
+the bugs that only surfaced against real simulated dynamics — a yaw drift traced
+to a sensor timestep mismatch, rotor saturation from a hand-built mixer, and
+spiral oscillations tamed by path following.

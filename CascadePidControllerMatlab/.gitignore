@@ -1,4 +1,11 @@
+# Personal notes
 TODO.md
 XYZ Cascade Controller.md
-TestReferences/*
+
+# Result plots — selected runs are force-added; ignore the rest.
+# Correct-case path so this holds on case-sensitive checkouts too.
+testReferences/
+
+# MATLAB editor backups
 *.asv
+*.m~

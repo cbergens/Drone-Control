@@ -1,5 +1,5 @@
 function [returnCode] = setObjectPosition(sim, clientID, obj, pos)
-    %GETOBJECTPOSITION Summary of this function goes here
+    % setObjectPosition  Set world-frame position of obj. returnCode 1 = ok, 0 = failed.
 
     try
         sim.setObjectPosition(obj, pos);

@@ -1,0 +1,10 @@
+# Agent / tool state
+.remember/
+**/.claude/settings.local.json
+
+# OS + OneDrive cruft (this repo lives in a synced Windows folder)
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/

@@ -1,6 +1,6 @@
 function [returnCode, obj_ref] = getObjectReference(sim, clientID, objectName)
-    %% Summary of this function goes here
-    %   This fucntion will return the reference of the 
+    % getObjectReference  Handle for a scene object by name (leading '/' optional).
+    % returnCode 1 = ok, 0 = lookup failed.
     if ~startsWith(objectName, '/')
         objectName = strcat('/', objectName);
     end
