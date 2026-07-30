@@ -1,6 +1,6 @@
-# Charles' Portfolio
+# Charles' UAV Control Portfolio
 
-A public collection of my ongoing engineering projects.
+A public collection of my ongoing UAV control projects.
 
 ## MATLAB
 
