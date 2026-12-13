@@ -2,10 +2,9 @@
 
 A cascaded PID flight controller for a quadrotor in [CoppeliaSim](https://www.coppeliarobotics.com/), written in MATLAB. It tracks a 3-D position setpoint while holding heading, and recovers from in-flight force disturbances. The interesting part isn't the PID math — it's the handful of bugs that only show up once real simulated dynamics push back, and what each one taught me.
 
-<video src="https://github.com/cbergens/Charles-Portfolio/raw/main/CascadePidControllerMatlab/.gitassets/ControllerDemo.mp4" poster="https://github.com/cbergens/Charles-Portfolio/raw/main/CascadePidControllerMatlab/.gitassets/demo-poster.jpg" controls muted playsinline width="100%"></video>
+▶ Full flight demo— takeoff, diagonal setpoint tracking, a 1.3 rad heading change, and recovery from a mid-flight shove. (If the player doesn't load in your viewer, the link opens it.)
 
-▶ **[Full flight demo](.gitassets/ControllerDemo.mp4)** — takeoff, diagonal setpoint tracking, a 1.3 rad heading change, and recovery from a mid-flight shove. (If the player doesn't load in your viewer, the link opens it.)
-
+https://github.com/user-attachments/assets/9f073062-4448-495f-830a-ef504ae3b437
 
 ## Data Collected
 ![Position tracking - final path-following run](testReferences/Final/Position_Tracking.jpg)
