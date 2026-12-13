@@ -14,7 +14,7 @@ classdef Cfg
         %% Physical constants (airframe + sim)
         m   = 0.12;         % mass (kg)
         g   = 9.81;         % gravity (m/s^2)
-        kF  = 0.01;         % thrust coeff: F = kF * w^2 (N*s^2/rad^2)
+        kF  = 0.054;         % thrust coeff: F = kF * w^2 (N*s^2/rad^2)
         kT  = 0.002;        % reaction-torque coeff (N*m*s^2/rad^2)
         iX  = 1.6326e-03;   % roll inertia (kg*m^2)
         iY  = 1.6326e-03;   % pitch inertia (kg*m^2)
@@ -38,7 +38,7 @@ classdef Cfg
         mixer = inv(Cfg.controlAllocation);   % control inputs -> rotor wSq
 
         %% Simulation
-        trialSteps = 1500;   % control-loop iterations per run
+        trialSteps = 2000;   % control-loop iterations per run
         delta      = 0.005;  % timestep (s) -> 200 Hz control rate
 
         %% Setpoints (m, m/s, rad)
@@ -53,22 +53,22 @@ classdef Cfg
         %% Reference shaping
         % Setpoints are ramped, not stepped, so the outer loop chases a
         % reachable target instead of commanding an instant lurch on t=0.
-        posRefRate = 20;   % position ramp rate (m/s)
+        posRefRate = 5;   % position ramp rate (m/s)
         yawSlew    = 1;    % yaw ramp rate (rad/s)
 
         %% Outer loop: position PID (error -> desired tilt / thrust)
-        posX_P_Gain = 0.3;
-        posX_I_Gain = 8;
-        posX_D_Gain = 4;
+        posX_P_Gain = 4.84;
+        posX_I_Gain = 1.2;
+        posX_D_Gain = 3.1;
 
-        posY_P_Gain = 0.3;
-        posY_I_Gain = 8;
-        posY_D_Gain = 4;
+        posY_P_Gain = 4.84;
+        posY_I_Gain = 1.2;
+        posY_D_Gain = 3.1;
 
-        posZ_P_Gain = 0.5;   % altitude hold (+ gravity feedforward in loop)
-        posZ_I_Gain = 0.02;
-        posZ_D_Gain = 0.7;
-        clampZ      = 5;     % Z integral clamp (m*s) — prevents takeoff windup
+        posZ_P_Gain = 10.7;   % altitude hold (+ gravity feedforward in loop)
+        posZ_I_Gain = 3.6;
+        posZ_D_Gain = 4.6;
+        clampZ      = 0.1;     % Z integral clamp (m*s) — prevents takeoff windup
 
         % X/Y integral clamps cap the integral's tilt authority at maxWindAngle,
         % so accumulated wind trim can never demand more than that much lean.
@@ -80,8 +80,8 @@ classdef Cfg
         %% Inner loop: attitude PD (rotation-matrix error -> body torque)
         % Applied per-axis [roll; pitch; yaw]. K_att maps attitude error to a
         % desired body rate; K_att_D damps the rate error into torque.
-        K_att   = [5;    5;    3.5];
-        K_att_D = [1.46; 1.46; 2.2];
+        K_att   = [7.145; 7.145; 2.8];
+        K_att_D = [14; 14; 9];
 
         %% Body-rate filter
         frequencyCutoff = 20;   % low-pass cutoff for gyro-derived body rates (Hz)

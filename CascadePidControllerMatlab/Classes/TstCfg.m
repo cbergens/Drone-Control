@@ -7,9 +7,9 @@ classdef TstCfg
 
         %% Disturbance injection
         testDisturbance      = true;       % apply the disturbance below
-        disturbanceSteps     = [550, 600]; % [start, end] step indices (~250 ms pulse)
-        disturbanceForceXYZ  = [0.2, 0.2, 0];  % body force (N)
-        disturbanceTorqueABG = [0, 0, 0];  % body torque (N*m)
+        disturbanceSteps     = [1000, 1250]; % [start, end] step indices (~250 ms pulse)
+        disturbanceForceXYZ  = [1, 1, 1.5];  % body force (N)
+        disturbanceTorqueABG = [-0.1, 0.1, 0];  % body torque (N*m)
 
         %% Settling criteria (see checkSettled)
         stabilityBand      = 0.05;   % position tolerance band (m)

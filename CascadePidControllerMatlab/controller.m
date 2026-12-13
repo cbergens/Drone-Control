@@ -20,9 +20,16 @@ scenePath = sim.getStringParam(sim.stringparam_scene_path_and_name);
 sim.loadScene(scenePath);
 pause(0.5);
 
+sim.setFloatParam(sim.floatparam_simulation_time_step, 0.005);
+
 % Stepping mode + real-time pacing (factor = 1): MATLAB drives each sim tick.
 sim.setStepping(true);
 sim.startSimulation();
+
+% Slowness parameter
+slowness = 1;
+sim.setInt32Param(36, slowness);
+disp(sim.getInt32Param(36))
 
 %% Main
 if (retStatus == 0)
@@ -77,6 +84,39 @@ if (retStatus == 0)
     K_att   = Cfg.K_att;
     K_att_D = Cfg.K_att_D;
 
+    % Axes for gain terms
+    att_axes = ["roll" "pitch" "yaw"];
+    
+    % Display important attitude tuning coefficients
+    for i = 1:3
+        att_w_nat = sqrt(K_att_D(i)*K_att(i));
+        att_damp = K_att_D(i) / (2 * att_w_nat);
+        fprintf("Attitude %s coefficients:\n\n zeta = %.2f\n omega_n = %.2f\n\n", att_axes(i), att_damp, att_w_nat);
+    end
+
+    % Display important position tuning coefficients
+    % Note X and Y gains are symmetric, so we can use one set to calculate
+    % both sets of coefficients
+    fprintf("Ideal outer loop x/y poles:\n\n");
+    t_func_poles = roots([1 posX_D_Gain posX_P_Gain posX_I_Gain]);
+    for i = 1:numel(t_func_poles)
+        pos_w_nat = abs(t_func_poles(i));
+        pos_damp = -real(t_func_poles(i))/pos_w_nat;
+        fprintf("p = %7.3f %+7.3fj, wn = %.2f rad/s, zeta = %.2f\n", ...
+        real(t_func_poles(i)), imag(t_func_poles(i)), pos_w_nat, pos_damp)
+    end
+
+    % Z loop tuning coefficients
+    fprintf("Ideal outer loop z poles:\n\n");
+    z_t_func_poles = roots([1 posZ_D_Gain posZ_P_Gain posZ_I_Gain]);
+    for i = 1:numel(z_t_func_poles)
+        pos_w_nat = abs(z_t_func_poles(i));
+        pos_damp = -real(z_t_func_poles(i))/pos_w_nat;
+        fprintf("p = %7.3f %+7.3fj, wn = %.2f rad/s, zeta = %.2f\n", ...
+        real(z_t_func_poles(i)), imag(z_t_func_poles(i)), pos_w_nat, pos_damp)
+    end
+
+
     % Test conditions
     testDisturbance      = TstCfg.testDisturbance;
     disturbanceSteps     = TstCfg.disturbanceSteps;
@@ -103,7 +143,7 @@ if (retStatus == 0)
     tau_X_Log      = zeros(1, trialSteps);
     tau_Y_Log      = zeros(1, trialSteps);
     uZ_Log         = zeros(1, trialSteps);
-    wSq_Min_Log    = zeros(1, trialSteps);
+    v_Min_Log    = zeros(1, trialSteps);
     e_att_Log      = zeros(3, trialSteps);
     wWorld_Log     = zeros(3, trialSteps);
 
@@ -232,20 +272,20 @@ if (retStatus == 0)
         angVel_D_Error = angVelDesired - bodyRateFilt;
         tau = [iX; iY; iZ] .* (K_att_D .* angVel_D_Error);
 
-        % Control allocation — [roll; pitch; thrust; yaw] -> rotor wSq
+        % Control allocation — [roll; pitch; thrust; yaw] -> rotor v
         ctrls = [tau(1); tau(2); uZ; tau(3)];
-        wSq = mixer * ctrls;
+        v = mixer * ctrls;
 
         % Logs
         tau_X_Log(step)     = tau(1);
         tau_Y_Log(step)     = tau(2);
         uZ_Log(step)        = uZ;
-        wSq_Min_Log(step)   = min(wSq);
+        v_Min_Log(step)   = min(v);
         wWorld_Log(:, step) = quadAngularVel(:);   % world-frame rate, for post-run analysis
 
-        % Rotors can't reverse-thrust: clamp negative wSq before the sqrt.
+        % Rotors can't reverse-thrust: clamp negative v.
         for i = 1:4
-            w(i) = sqrt(max(0, wSq(i)));
+            w(i) = max(0, v(i));
         end
 
         for i = 1:4
@@ -272,7 +312,7 @@ if (retStatus == 0)
     S.tau_X_Log = tau_X_Log;  S.tau_Y_Log = tau_Y_Log;  S.uZ_Log = uZ_Log;
     S.accelX_Desired = accelX_Desired;  S.accelY_Desired = accelY_Desired;
     S.posX_Integral = posX_Integral;  S.posY_Integral = posY_Integral;  S.posZ_Integral = posZ_Integral;
-    S.wSq_Min_Log = wSq_Min_Log;  S.e_att_Log = e_att_Log;
+    S.v_Min_Log = v_Min_Log;  S.e_att_Log = e_att_Log;
     S.stabilityBand = stabilityBand;  S.delta = delta;
     S.stepSettled = stepSettled;  S.timeSettled = timeSettled;
 

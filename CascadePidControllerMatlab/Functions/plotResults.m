@@ -10,11 +10,8 @@ function plotResults(t, S)
     figure(1); clf;
     subplot(3,1,1);
     plot(t, S.posX_Log, 'b', t, S.posX_Desired * ones(size(t)), 'r--');
-    xline(S.stepSettled * S.delta, 'g--', sprintf('t_s = %.2f s', S.timeSettled));
     yline(S.posX_Desired + S.stabilityBand, 'k:');
     yline(S.posX_Desired - S.stabilityBand, 'k:');
-    yline(max(S.posX_Log), 'y--', sprintf('Maximum Displacement: %.2f', max(S.posX_Log)));
-    yline(min(S.posX_Log), 'y--', sprintf('Minimum Displacement: %.2f', min(S.posX_Log)));
     ylabel('X (m)'); title('X Position'); legend('Actual','Setpoint'); grid on;
     subplot(3,1,2);
     plot(t, S.posY_Log, 'b', t, S.posY_Desired * ones(size(t)), 'r--');
@@ -56,8 +53,8 @@ function plotResults(t, S)
     plot(t, S.posX_Integral, 'b', t, S.posY_Integral, 'r', t, S.posZ_Integral, 'g');
     ylabel('m*s'); title('Position Integrals'); legend('X','Y','Z'); grid on;
     subplot(3,1,3);
-    plot(t, S.wSq_Min_Log, 'b'); yline(0, 'r--');
-    xlabel('Time (s)'); ylabel('rad^2/s^2'); title('Min Rotor wSq (below 0 = clamped)'); grid on;
+    plot(t, S.v_Min_Log, 'b'); yline(0, 'r--');
+    xlabel('Time (s)'); ylabel('rad^2/s^2'); title('Min Rotor v (below 0 = clamped)'); grid on;
     sgtitle('Outer Loop Diagnostics');
 
     % Attitude error: Euler-difference vs rotation-matrix formulation
