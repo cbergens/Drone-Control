@@ -6,13 +6,19 @@ A cascaded PID flight controller for a quadrotor in [CoppeliaSim](https://www.co
 
 ▶ **[Full flight demo](.gitassets/ControllerDemo.mp4)** — takeoff, diagonal setpoint tracking, a 1.3 rad heading change, and recovery from a mid-flight shove. (If the player doesn't load in your viewer, the link opens it.)
 
-Position tracking for that run: X and Y reach the 2.5 m setpoint and settle in about 1.3 s, Z holds 1.0 m, and the impulse near *t* = 3 s damps out within roughly two seconds.
 
-![Position tracking — final path-following run](testReferences/Post_Control_Allocation_Yaw_Control/RunC%20-%20Final%20Path%20Follower/PositionTracking.png)
+## Data Collected
+![Position tracking - final path-following run](testReferences/Final/Position_Tracking.jpg)
+
+![Attitude tracking - final path-following run](testReferences/Final/Attitude.jpg)
+
+![Control signals - final path-following run](testReferences/Final/Control_Signals.jpg)
+
+![Outer Loop Diagnostics - final path-following run](testReferences/Final/Outer_Loop_Diagnostics.jpg)
 
 ## Control architecture
 
-Two nested loops running at 200 Hz. The outer loop decides *which way to lean*; the inner loop *makes the airframe lean that way*.
+Two nested loops running at 200 Hz. The outer loop decides *which way to lean*; the inner loop *makes the airframe lean that way*. The inside loop has a much higher natural frequency, so it balances the drone before the position loop commands where the balanced drone should move.
 
 ```
 position setpoint
@@ -50,24 +56,16 @@ The fix was to stop trusting the sim's angular velocity for control and derive t
 
 The X/Y/Z integrators accumulate steady-state error to trim against a standing disturbance (e.g. wind). Left unbounded, they charge up during a large transient and then overshoot as they discharge. Each integrator is clamped so its contribution can't exceed a set tilt authority (`maxWindAngle`), which bounds the windup while preserving the trim it's there to provide.
 
+I also learned about integral backcalculation, though it seems it is better applied in velocity control systems, since there is a more direct correlation between overdemanding the motors and motor saturation.
+
 ### 3. Rotor saturation came from skipping the airframe geometry
 
 My first mixer — the matrix turning control commands into rotor speeds — I wrote by hand. That quietly ignored the airframe geometry: each rotor's moment arm about the center of gravity sets how much roll/pitch torque it actually produces. With the scaling wrong, commands drove the rotors into saturation. The fix was to build the *physical* control-allocation matrix (each rotor's thrust and torque contribution from its position) and invert it — `mixer = inv(controlAllocation)` — so the geometry is accounted for exactly.
 
 ### 4. Big initial errors break coupled loops — so follow a path
 
-The last and hardest issue: a disturbance *during* simultaneous yaw and XY motion produced spiral-converging oscillations. The drone always recovered, but a large disturbance meant a large, ugly excursion first. The root cause was commanding the entire position error at `t = 0` — a step the coupled loops can't track cleanly. Ramping the setpoint instead (`posRefRate`, `yawSlew`) turns the maneuver into path following: the controller always chases a nearby, reachable waypoint on the way to the target. That alone tamed the oscillations.
+The last and hardest issue: a disturbance *during* simultaneous yaw and XY motion produced spiral-converging oscillations. The drone always recovered, but a large disturbance meant a large, ugly excursion first. The root cause was commanding the entire position error at `t = 0` — a step the coupled loops can't track cleanly. Ramping the setpoint instead (`posRefRate`, `yawSlew`) turns the maneuver into path following: the controller always chases a nearby, reachable waypoint on the way to the target.
 
-Contrast the same attitude plot after all four fixes: yaw ramps to its 1.3 rad heading and holds flat — no drift — while pitch and roll stay bounded and well-damped through the disturbance.
-
-![Attitude — yaw ramps to 1.3 rad and holds; pitch/roll bounded and well-damped](testReferences/Post_Control_Allocation_Yaw_Control/RunC%20-%20Final%20Path%20Follower/Attitude.png)
-
-## Current state and limits
-
-- **Working:** XYZ position tracking with heading hold. In the demo run, X/Y settle to the 2.5 m setpoint in about 1.3 s ([`Functions/checkSettled.m`](Functions/checkSettled.m)), Z holds 1.0 m, and a mid-flight impulse near *t* = 3 s is rejected within ~2 s.
-- **Path following resolved the coupled-axis instability** (lesson 4): ramping the setpoint keeps the controller on a reachable reference, so a shove during simultaneous yaw and XY motion no longer spirals.
-- **Yaw** tracks a ramped heading setpoint (`yawSlew` to `yaw_Desired`) through the attitude loop, rate-damped — it holds a fixed heading rather than following a yaw trajectory.
-- **Constant disturbance rejection is unmeasured:** under a standing force the response settles to an *offset*, not back to the setpoint, so `checkSettled` correctly reports no settle — a steady-state-error metric is the right tool there.
 
 ## Layout
 
