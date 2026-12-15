@@ -9,15 +9,13 @@ function plotResults(t, S)
     % Position tracking
     figure(1); clf;
     subplot(3,1,1);
-    plot(t, S.posX_Log, 'b', t, S.posX_Desired * ones(size(t)), 'r--');
-    yline(S.posX_Desired + S.stabilityBand, 'k:');
-    yline(S.posX_Desired - S.stabilityBand, 'k:');
+    plot(t, S.posX_Log, 'b', t, S.posX_Desired .* ones(size(t)), 'r--');
     ylabel('X (m)'); title('X Position'); legend('Actual','Setpoint'); grid on;
     subplot(3,1,2);
-    plot(t, S.posY_Log, 'b', t, S.posY_Desired * ones(size(t)), 'r--');
+    plot(t, S.posY_Log, 'b', t, S.posY_Desired .* ones(size(t)), 'r--');
     ylabel('Y (m)'); title('Y Position'); legend('Actual','Setpoint'); grid on;
     subplot(3,1,3);
-    plot(t, S.posZ_Log, 'b', t, S.posZ_Desired * ones(size(t)), 'r--');
+    plot(t, S.posZ_Log, 'b', t, S.posZ_Desired .* ones(size(t)), 'r--');
     xlabel('Time (s)'); ylabel('Z (m)'); title('Z Position'); legend('Actual','Setpoint'); grid on;
     sgtitle('Position Tracking');
 
@@ -37,9 +35,9 @@ function plotResults(t, S)
     % Control signals
     figure(3); clf;
     subplot(3,1,1);
-    plot(t, S.tau_X_Log, 'b'); ylabel('\tau_X (roll)'); title('\tau_X — roll torque'); grid on;
+    plot(t, S.tau_X_Log, 'b'); ylabel('\tau_X (roll)'); title('\tau_X - roll torque'); grid on;
     subplot(3,1,2);
-    plot(t, S.tau_Y_Log, 'b'); ylabel('\tau_Y (pitch)'); title('\tau_Y — pitch torque'); grid on;
+    plot(t, S.tau_Y_Log, 'b'); ylabel('\tau_Y (pitch)'); title('\tau_Y - pitch torque'); grid on;
     subplot(3,1,3);
     plot(t, S.uZ_Log, 'b'); xlabel('Time (s)'); ylabel('uZ'); title('uZ (thrust)'); grid on;
     sgtitle('Control Signals');

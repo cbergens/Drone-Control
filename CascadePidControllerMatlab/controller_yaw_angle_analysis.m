@@ -7,7 +7,7 @@ addpath("Api");
 %% Initialize Communication with CoppeliaSim
 [retStatus, sim, clientId] = initializeComm();
 
-%% Reload scene from disk — guarantees clean initial state every run
+%% Reload scene from disk - guarantees clean initial state every run
 scenePath = sim.getStringParam(sim.stringparam_scene_path_and_name);
 sim.loadScene(scenePath);
 pause(0.5);
@@ -104,7 +104,7 @@ if (retStatus == 0)
 
 
     %% Angular Rate Low-Pass Filter (one-pole IIR / exponential moving average)
-    % Inner-loop D amplifies high-frequency content in the raw rate — that's what caps attAngle_P.
+    % Inner-loop D amplifies high-frequency content in the raw rate - that's what caps attAngle_P.
     % Filtering removes the buzz but ADDS phase lag in the control band (lag = atan(w/w_c)),
     % which competes with the actuator lag for the same phase budget. The cutoff is the tradeoff knob.
     %
@@ -113,7 +113,7 @@ if (retStatus == 0)
     %   alpha = 1 - exp(-2*pi*f_c*dt)   (pole-matching);   f_c = inf  ->  alpha = 1  ->  filtering OFF
     % Keep f_c well above the control crossover to minimize the phase tax; lower it toward w_buzz to attenuate.
     rateFilt_Fc    = inf;                                  % cutoff (Hz). inf = OFF (proven baseline). Try 8-20 to engage.
-    rateFilt_Alpha = 1 - exp(-2*pi*rateFilt_Fc*delta);     % derived from cutoff — do not tune directly
+    rateFilt_Alpha = 1 - exp(-2*pi*rateFilt_Fc*delta);     % derived from cutoff - do not tune directly
     roll_D_Filt  = 0;
     pitch_D_Filt = 0;
     yaw_D_Filt   = 0;
@@ -185,7 +185,7 @@ if (retStatus == 0)
         posX_D_Error_Body = (posX_D_Error * cos(yaw(step))) + (posY_D_Error * sin(yaw(step)));
         posY_D_Error_Body = - (posX_D_Error * sin(yaw(step))) + (posY_D_Error * cos(yaw(step)));
 
-        % Integral errors — Riemann sum with dt == delta, clamped to prevent windup
+        % Integral errors - Riemann sum with dt == delta, clamped to prevent windup
         if (step == 1)
             posX_Integral(step) = posX_Error_Body * delta;
             posY_Integral(step) = posY_Error_Body * delta;
@@ -204,13 +204,13 @@ if (retStatus == 0)
         yaw_Error   = yaw_Desired   - yaw(step);
         yaw_D_Error = yaw_D_Desired - yaw_D_Filt;
 
-        % Z controller — PID + gravity feedforward
+        % Z controller - PID + gravity feedforward
         uZ = posZ_P_Gain * posZ_Error + ...
             posZ_I_Gain * posZ_Integral(step) + ...
             posZ_D_Gain * posZ_D_Error + ...
             (m * g) / (4 * kF * cos(roll(step)) * cos(pitch(step)));
 
-        % Outer loop — position error -> desired acceleration -> desired tilt angle
+        % Outer loop - position error -> desired acceleration -> desired tilt angle
         % Physics: tan(theta) = a/g -> theta = atan(a/g)
         accelX_Desired(step) = posX_P_Gain * posX_Error_Body + ...
             posX_I_Gain * posX_Integral(step) + ...
@@ -223,7 +223,7 @@ if (retStatus == 0)
         pitch_Desired(step) =  atan2(accelX_Desired(step), g);
         roll_Desired(step)  = -atan2(accelY_Desired(step), g);
 
-        % Inner attitude loop — angle error + angular rate damping
+        % Inner attitude loop - angle error + angular rate damping
         pitch_Error   = pitch_Desired(step) - pitch(step);
         roll_Error    = roll_Desired(step)  - roll(step);
         pitch_D_Error = pitch_D_Desired     - pitch_D_Filt;
@@ -238,7 +238,7 @@ if (retStatus == 0)
 
         uWz = [abs_uWz, -abs_uWz];
 
-        % Control allocation — maps [uZ, uX, uY, uWz] → individual rotor wSq
+        % Control allocation - maps [uZ, uX, uY, uWz] → individual rotor wSq
         % Rotor layout: 1=front-left (CW), 2=back-left (CCW), 3=back-right (CW), 4=front-right (CCW)
         prop1 = -uX + uY + uZ + uWz(2);
         prop2 =  uX + uY + uZ + uWz(1);
@@ -253,7 +253,7 @@ if (retStatus == 0)
         uZ_Log(step)      = uZ;
         wSq_Min_Log(step) = min(wSq);
 
-        % Negative wSq is physically impossible for this drone (no reverse thrust) — clamp to 0
+        % Negative wSq is physically impossible for this drone (no reverse thrust) - clamp to 0
         for i = 1:4
             w(i) = sqrt(max(0, wSq(i)));
         end
@@ -320,7 +320,7 @@ if (retStatus == 0)
     xlabel('Time (s)'); ylabel('rad^2/s^2'); title('Min Rotor wSq (below 0 = clamped)'); grid on;
     sgtitle('Outer Loop Diagnostics');
 
-    %% Buzz-frequency measurement — FFT of the raw pitch rate
+    %% Buzz-frequency measurement - FFT of the raw pitch rate
     % A limit cycle is ~single-frequency: it appears as a spike above the control band.
     % That spike is w_buzz ~= the attitude-loop phase crossover (and thus the actuator-lag limit).
     Fs  = 1 / delta;                         % sample rate = 200 Hz
@@ -335,7 +335,7 @@ if (retStatus == 0)
     figure(5); clf;
     plot(f(half), 2*amp(half), 'b'); grid on;
     xlabel('Frequency (Hz)'); ylabel('|pitch rate| (rad/s)');
-    title('Pitch-rate spectrum — peak above the control band = \omega_{buzz}');
+    title('Pitch-rate spectrum - peak above the control band = \omega_{buzz}');
     xlim([0 Fs/2]);
 
     [~, kPk] = max(2*amp(half));

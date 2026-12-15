@@ -53,7 +53,7 @@ classdef Cfg
         %% Reference shaping
         % Setpoints are ramped, not stepped, so the outer loop chases a
         % reachable target instead of commanding an instant lurch on t=0.
-        posRefRate = 5;   % position ramp rate (m/s)
+        posRefRate = 30;   % position ramp rate (m/s)
         yawSlew    = 1;    % yaw ramp rate (rad/s)
 
         %% Outer loop: position PID (error -> desired tilt / thrust)
@@ -68,7 +68,7 @@ classdef Cfg
         posZ_P_Gain = 10.7;   % altitude hold (+ gravity feedforward in loop)
         posZ_I_Gain = 3.6;
         posZ_D_Gain = 4.6;
-        clampZ      = 0.1;     % Z integral clamp (m*s) — prevents takeoff windup
+        clampZ      = 0.1;     % Z integral clamp (m*s) - prevents takeoff windup
 
         % X/Y integral clamps cap the integral's tilt authority at maxWindAngle,
         % so accumulated wind trim can never demand more than that much lean.

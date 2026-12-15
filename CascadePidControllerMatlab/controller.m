@@ -1,4 +1,4 @@
-%% XYZ Cascade PID Controller — CoppeliaSim quadrotor
+%% XYZ Cascade PID Controller - CoppeliaSim quadrotor
 % Outer loop: position error -> desired tilt (via a/g small-angle mapping).
 % Inner loop: rotation-matrix attitude error -> body-rate setpoint -> torque.
 % Yaw tracks a ramped heading setpoint through that same loop, rate-damped.
@@ -47,7 +47,7 @@ if (retStatus == 0)
 
     %% Load configuration into locals
     % Copied from Cfg once, before the loop, to avoid per-iteration property
-    % lookups. To change any value, edit Cfg.m / TstCfg.m — never here.
+    % lookups. To change any value, edit Cfg.m / TstCfg.m - never here.
 
     % Physical constants + mixer
     m     = Cfg.m;
@@ -131,6 +131,8 @@ if (retStatus == 0)
     pitch          = zeros(1, trialSteps);
     yaw            = zeros(1, trialSteps);
     posX_Log       = zeros(1, trialSteps);
+    posX_Ref       = zeros(1, trialSteps);
+    posY_Ref       = zeros(1, trialSteps);
     posY_Log       = zeros(1, trialSteps);
     posZ_Log       = zeros(1, trialSteps);
     posX_Integral  = zeros(1, trialSteps);
@@ -175,7 +177,7 @@ if (retStatus == 0)
         %   1 = alpha = rotation about X = roll
         %   2 = beta  = rotation about Y = pitch
         %   3 = gamma = rotation about Z = yaw
-        % These indices are scene-dependent — verify against your own scene.
+        % These indices are scene-dependent - verify against your own scene.
         roll(step)  = quadOri(1, 1);
         pitch(step) = quadOri(1, 2);
         yaw(step)   = quadOri(1, 3);
@@ -197,12 +199,12 @@ if (retStatus == 0)
         posY_Log(step) = quadPos(1, 2);
         posZ_Log(step) = quadPos(1, 3);
 
-        % Position errors — X/Y setpoints ramp so the outer loop chases a
+        % Position errors - X/Y setpoints ramp so the outer loop chases a
         % reachable target rather than a t=0 step. Z steps directly.
-        posX_Ref = min(posX_Desired, posRefRate * step * delta);
-        posY_Ref = min(posY_Desired, posRefRate * step * delta);
-        posX_Error = posX_Ref - quadPos(1, 1);
-        posY_Error = posY_Ref - quadPos(1, 2);
+        posX_Ref(step) = min(posX_Desired, posRefRate * step * delta);
+        posY_Ref(step) = min(posY_Desired, posRefRate * step * delta);
+        posX_Error = posX_Ref(step) - quadPos(1, 1);
+        posY_Error = posY_Ref(step) - quadPos(1, 2);
         posZ_Error = posZ_Desired - quadPos(1, 3);
 
         % Velocity (derivative) errors
@@ -213,7 +215,7 @@ if (retStatus == 0)
         % Ramped yaw reference
         yaw_Ref = min(yaw_Desired, yawSlew * step * delta);
 
-        % Integral errors — Riemann sum (dt = delta). The clamp below bounds
+        % Integral errors - Riemann sum (dt = delta). The clamp below bounds
         % windup: X/Y accumulation can't demand more than maxWindAngle of tilt,
         % and Z can't over-charge during takeoff.
         if (step == 1)
@@ -230,14 +232,14 @@ if (retStatus == 0)
         posY_Integral(step) = max(-clampY, min(clampY, posY_Integral(step)));
         posZ_Integral(step) = max(-clampZ, min(clampZ, posZ_Integral(step)));
 
-        % Z control — PID + gravity feedforward, scaled by tilt so vertical
+        % Z control - PID + gravity feedforward, scaled by tilt so vertical
         % thrust holds as the drone leans.
         uZ = posZ_P_Gain * posZ_Error + ...
              posZ_I_Gain * posZ_Integral(step) + ...
              posZ_D_Gain * posZ_D_Error + ...
              (m * g) / (cos(roll(step)) * cos(pitch(step)));
 
-        % Outer loop — position error -> desired acceleration -> desired tilt.
+        % Outer loop - position error -> desired acceleration -> desired tilt.
         % Small-angle: tan(theta) = a/g -> theta = atan(a/g).
         accelX_Desired(step) = posX_P_Gain * posX_Error + ...
                                posX_I_Gain * posX_Integral(step) + ...
@@ -250,7 +252,7 @@ if (retStatus == 0)
         pitch_Desired(step) =  atan2(accelX_Desired(step), g);
         roll_Desired(step)  = -atan2(accelY_Desired(step), g);
 
-        % Desired rotation — build a body frame from the desired thrust
+        % Desired rotation - build a body frame from the desired thrust
         % direction and heading, avoiding Euler singularities.
         thrust_Desired = [accelX_Desired(step); accelY_Desired(step); g];
         thrust_Desired = thrust_Desired / norm(thrust_Desired);
@@ -267,12 +269,12 @@ if (retStatus == 0)
         attitudeErrorVect = [attitudeError(3,2); attitudeError(1,3); attitudeError(2,1)];
         e_att_Log(:, step) = attitudeErrorVect;
 
-        % Inner loop — attitude error -> body-rate setpoint -> torque
+        % Inner loop - attitude error -> body-rate setpoint -> torque
         angVelDesired  = K_att .* attitudeErrorVect;
         angVel_D_Error = angVelDesired - bodyRateFilt;
         tau = [iX; iY; iZ] .* (K_att_D .* angVel_D_Error);
 
-        % Control allocation — [roll; pitch; thrust; yaw] -> rotor v
+        % Control allocation - [roll; pitch; thrust; yaw] -> rotor v
         ctrls = [tau(1); tau(2); uZ; tau(3)];
         v = mixer * ctrls;
 
@@ -306,7 +308,7 @@ if (retStatus == 0)
     t = (1:trialSteps) * delta;
 
     S.posX_Log = posX_Log;  S.posY_Log = posY_Log;  S.posZ_Log = posZ_Log;
-    S.posX_Desired = posX_Desired;  S.posY_Desired = posY_Desired;  S.posZ_Desired = posZ_Desired;
+    S.posX_Desired = posX_Ref;  S.posY_Desired = posY_Ref;  S.posZ_Desired = posZ_Desired;
     S.pitch = pitch;  S.roll = roll;  S.yaw = yaw;
     S.pitch_Desired = pitch_Desired;  S.roll_Desired = roll_Desired;  S.yaw_Desired = yaw_Desired;
     S.tau_X_Log = tau_X_Log;  S.tau_Y_Log = tau_Y_Log;  S.uZ_Log = uZ_Log;

@@ -1,8 +1,8 @@
 # Cascade PID Quadrotor Controller
 
-A cascaded PID flight controller for a quadrotor in [CoppeliaSim](https://www.coppeliarobotics.com/), written in MATLAB. It tracks a 3-D position setpoint while holding heading, and recovers from in-flight force disturbances. The interesting part isn't the PID math — it's the handful of bugs that only show up once real simulated dynamics push back, and what each one taught me.
+A cascaded PID flight controller for a quadrotor in [CoppeliaSim](https://www.coppeliarobotics.com/), written in MATLAB. It tracks a 3-D position setpoint while holding heading, and recovers from in-flight force disturbances. The interesting part isn't the PID math - it's the handful of bugs that only show up once real simulated dynamics push back, and what each one taught me.
 
-▶ Full flight demo— takeoff, diagonal setpoint tracking, a 1.3 rad heading change, and recovery from a mid-flight shove. (If the player doesn't load in your viewer, the link opens it.)
+▶ Full flight demo- takeoff, diagonal setpoint tracking, a 1.3 rad heading change, and recovery from a mid-flight shove. (If the player doesn't load in your viewer, the link opens it.)
 
 https://github.com/user-attachments/assets/9f073062-4448-495f-830a-ef504ae3b437
 
@@ -47,9 +47,9 @@ The drone kept drifting in yaw, and I chased it as a tuning issue for a while. I
 
 That inconsistency fed a slow divergence. The plot below is a run before the fix: pitch oscillations grow from about 3 s, roll snaps into full-scale bang-bang saturation, yaw finally breaks off its hold, and the drone loses altitude and hits the floor near 5 s.
 
-![Attitude before the fix — growing oscillation into roll saturation](testReferences/Post_Control_Allocation/3_NewtonsX_NoESO_YawDriftIssue/Attitudes.jpg)
+![Attitude before the fix - growing oscillation into roll saturation](testReferences/Post_Control_Allocation/3_NewtonsX_NoESO_YawDriftIssue/Attitudes.jpg)
 
-The fix was to stop trusting the sim's angular velocity for control and derive the rate myself by finite-differencing orientation: `dR = R_prevᵀ · R` gives a body-frame incremental rotation whose skew part *is* the angular velocity, self-consistent by construction. The drift and divergence disappeared immediately. **Lesson: when two sensor channels disagree, don't tune around it — make one channel derive from the other.**
+The fix was to stop trusting the sim's angular velocity for control and derive the rate myself by finite-differencing orientation: `dR = R_prevᵀ · R` gives a body-frame incremental rotation whose skew part *is* the angular velocity, self-consistent by construction. The drift and divergence disappeared immediately. **Lesson: when two sensor channels disagree, don't tune around it - make one channel derive from the other.**
 
 ### 2. Integral windup needs bounding, not cleverness
 
@@ -59,11 +59,11 @@ I also learned about integral backcalculation, though it seems it is better appl
 
 ### 3. Rotor saturation came from skipping the airframe geometry
 
-My first mixer — the matrix turning control commands into rotor speeds — I wrote by hand. That quietly ignored the airframe geometry: each rotor's moment arm about the center of gravity sets how much roll/pitch torque it actually produces. With the scaling wrong, commands drove the rotors into saturation. The fix was to build the *physical* control-allocation matrix (each rotor's thrust and torque contribution from its position) and invert it — `mixer = inv(controlAllocation)` — so the geometry is accounted for exactly.
+My first mixer - the matrix turning control commands into rotor speeds - I wrote by hand. That quietly ignored the airframe geometry: each rotor's moment arm about the center of gravity sets how much roll/pitch torque it actually produces. With the scaling wrong, commands drove the rotors into saturation. The fix was to build the *physical* control-allocation matrix (each rotor's thrust and torque contribution from its position) and invert it - `mixer = inv(controlAllocation)` - so the geometry is accounted for exactly.
 
-### 4. Big initial errors break coupled loops — so follow a path
+### 4. Big initial errors break coupled loops - so follow a path
 
-The last and hardest issue: a disturbance *during* simultaneous yaw and XY motion produced spiral-converging oscillations. The drone always recovered, but a large disturbance meant a large, ugly excursion first. The root cause was commanding the entire position error at `t = 0` — a step the coupled loops can't track cleanly. Ramping the setpoint instead (`posRefRate`, `yawSlew`) turns the maneuver into path following: the controller always chases a nearby, reachable waypoint on the way to the target.
+The last and hardest issue: a disturbance *during* simultaneous yaw and XY motion produced spiral-converging oscillations. The drone always recovered, but a large disturbance meant a large, ugly excursion first. The root cause was commanding the entire position error at `t = 0` - a step the coupled loops can't track cleanly. Ramping the setpoint instead (`posRefRate`, `yawSlew`) turns the maneuver into path following: the controller always chases a nearby, reachable waypoint on the way to the target.
 
 
 ## Layout

@@ -14,7 +14,7 @@ classdef TstCfg
         %% Settling criteria (see checkSettled)
         stabilityBand      = 0.05;   % position tolerance band (m)
         stabilityDwellSteps = 200;   % consecutive in-band steps required (~1 osc period)
-        stabilityVelThresh = 400;    % velocity gate (m/s) — set high to disable it,
+        stabilityVelThresh = 400;    % velocity gate (m/s) - set high to disable it,
                                      % so settling is judged on band + dwell alone
     end
 

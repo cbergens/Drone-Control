@@ -14,7 +14,7 @@ function [settledTime, settledStep] = checkSettled(signal, setpoint, distStep, d
 % Outputs: settledTime (s, NaN if never), settledStep (entry index, -1 if never).
 %
 % Measures GUST recovery. Under a CONSTANT disturbance the response settles to an
-% offset, the band never closes, and this correctly returns NaN — use a
+% offset, the band never closes, and this correctly returns NaN - use a
 % steady-state-offset metric there instead.
 
     % Default to "never settled"; the loop overwrites these only on success.
@@ -33,7 +33,7 @@ function [settledTime, settledStep] = checkSettled(signal, setpoint, distStep, d
             velocity = 0;
         end
 
-        % Symmetric band AND slow — the velocity gate rejects fast pass-throughs.
+        % Symmetric band AND slow - the velocity gate rejects fast pass-throughs.
         inBand = (abs(signal(step) - setpoint) < band) && ...
                  (abs(velocity)                < velThresh);
 
